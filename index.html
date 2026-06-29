@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>MAGIC BREAKER</title>
+  <style>
+    body {
+      margin: 0;
+      background: #080814;
+      color: #ffffff;
+      font-family: system-ui, sans-serif;
+      text-align: center;
+      touch-action: none;
+      overflow: hidden;
+    }
+
+    h1 {
+      font-size: 24px;
+      margin: 12px 0 4px;
+      letter-spacing: 3px;
+    }
+
+    .sub {
+      font-size: 12px;
+      opacity: 0.8;
+      margin-bottom: 8px;
+    }
+
+    canvas {
+      display: block;
+      margin: 0 auto;
+      background: #111126;
+      border: 2px solid #ffffff;
+      max-width: 96vw;
+      max-height: 70vh;
+    }
+
+    .info {
+      margin: 8px 0;
+      font-size: 14px;
+    }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      margin-top: 8px;
+    }
+
+    button {
+      width: 88px;
+      height: 48px;
+      font-size: 22px;
+      border-radius: 10px;
+      border: 1px solid #fff;
+      background: #202048;
+      color: #fff;
+    }
+
+    .start {
+      width: 200px;
+      font-size: 15px;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <h1>MAGIC BREAKER</h1>
+  <div class="sub">AIと作った80年代風ブロック崩し</div>
+
+  <canvas id="game" width="360" height="520"></canvas>
+
+  <div class="info">
+    SCORE: <span id="score">0</span>　
+    LIVES: <span id="lives">3</span>
+  </div>
+
+  <button class="start" id="startBtn">START / RESTART</button>
+
+  <div class="controls">
+    <button id="leftBtn">←</button>
+    <button id="rightBtn">→</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    const scoreEl = document.getElementById("score");
+    const livesEl = document.getElementById("lives");
+    const startBtn = document.getElementById("startBtn");
+    const leftBtn = document.getElementById("leftBtn");
+    const rightBtn = document.getElementById("rightBtn");
+
+    let score = 0;
+    let lives = 3;
+    let running = false;
+    let gameOver = false;
+    let cleared = false;
+
+    const paddle = {
+      w: 86,
+      h: 12,
+      x: canvas.width / 2 - 43,
+      y: canvas.height - 42,
+      speed: 6
+    };
+
+    const ball = {
+      x: canvas.width / 2,
+      y: canvas.height - 70,
+      r: 7,
+      dx: 3,
+      dy: -4
+    };
+
+    const keys = {
+      left: false,
+      right: false
+    };
+
+    const brick = {
+      row: 5,
+      col: 7,
+      w: 42,
+      h: 18,
+      pad: 6,
+      top: 62,
+      left: 15
+    };
+
+    let bricks = [];
+
+    function initBricks() {
+      bricks = [];
+      for (let r = 0; r < brick.row; r++) {
+        for (let c = 0; c < brick.col; c++) {
+          bricks.push({
+            x: brick.left + c * (brick.w + brick.pad),
+            y: brick.top + r * (brick.h + brick.pad),
+            alive: true,
+            hp: 1
+          });
+        }
+      }
+    }
+
+    function resetBall() {
+      ball.x = canvas.width / 2;
+      ball.y = canvas.height - 70;
+      ball.dx = Math.random() > 0.5 ? 3 : -3;
+      ball.dy = -4;
+      paddle.x = canvas.width / 2 - paddle.w / 2;
+    }
+
+    function resetGame() {
+      score = 0;
+      lives = 3;
+      running = true;
+      gameOver = false;
+      cleared = false;
+      initBricks();
+      resetBall();
+      updateInfo();
+    }
+
+    function updateInfo() {
+      scoreEl.textContent = score;
+      livesEl.textContent = lives;
+    }
+
+    function drawTextCenter(text, y, size = 24) {
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `${size}px monospace`;
+      ctx.textAlign = "center";
+      ctx.fillText(text, canvas.width / 2, y);
+    }
+
+    function drawBackground() {
+      ctx.fillStyle = "#111126";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = "rgba(255,255,255,0.08)";
+      for (let i = 0; i < canvas.height; i += 24) {
+        ctx.beginPath();
+        ctx.moveTo(0, i);
+        ctx.lineTo(canvas.width, i);
+        ctx.stroke();
+      }
+    }
+
+    function drawPaddle() {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(paddle.x, paddle.y, paddle.w, paddle.h);
+
+      ctx.fillStyle = "#9dfcff";
+      ctx.fillRect(paddle.x + 6, paddle.y + 3, paddle.w - 12, 3);
+    }
+
+    function drawBall() {
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff6a8";
+      ctx.fill();
+      ctx.closePath();
+    }
+
+    function drawBricks() {
+      bricks.forEach((b, i) => {
+        if (!b.alive) return;
+
+        const colors = ["#ff5fd7", "#7a5cff", "#4ce3ff", "#7dff8a", "#ffe45c"];
+        ctx.fillStyle = colors[Math.floor(i / brick.col) % colors.length];
+        ctx.fillRect(b.x, b.y, brick.w, brick.h);
+
+        ctx.fillStyle = "rgba(255,255,255,0.35)";
+        ctx.fillRect(b.x + 3, b.y + 3, brick.w - 6, 3);
+      });
+    }
+
+    function draw() {
+      drawBackground();
+      drawBricks();
+      drawPaddle();
+      drawBall();
+
+      if (!running && !gameOver && !cleared) {
+        drawTextCenter("TAP START", 265, 24);
+      }
+
+      if (gameOver) {
+        drawTextCenter("GAME OVER", 250, 28);
+        drawTextCenter("RESTART?", 286, 18);
+      }
+
+      if (cleared) {
+        drawTextCenter("CLEAR!", 250, 32);
+        drawTextCenter("MAGIC SEALED", 286, 18);
+      }
+    }
+
+    function movePaddle() {
+      if (keys.left) paddle.x -= paddle.speed;
+      if (keys.right) paddle.x += paddle.speed;
+
+      if (paddle.x < 0) paddle.x = 0;
+      if (paddle.x + paddle.w > canvas.width) {
+        paddle.x = canvas.width - paddle.w;
+      }
+    }
+
+    function moveBall() {
+      ball.x += ball.dx;
+      ball.y += ball.dy;
+
+      if (ball.x - ball.r < 0 || ball.x + ball.r > canvas.width) {
+        ball.dx *= -1;
+      }
+
+      if (ball.y - ball.r < 0) {
+        ball.dy *= -1;
+      }
+
+      if (
+        ball.x > paddle.x &&
+        ball.x < paddle.x + paddle.w &&
+        ball.y + ball.r > paddle.y &&
+        ball.y - ball.r < paddle.y + paddle.h
+      ) {
+        ball.dy = -Math.abs(ball.dy);
+
+        const hit = (ball.x - (paddle.x + paddle.w / 2)) / (paddle.w / 2);
+        ball.dx = hit * 4.5;
+      }
+
+      if (ball.y - ball.r > canvas.height) {
+        lives--;
+        updateInfo();
+
+        if (lives <= 0) {
+          running = false;
+          gameOver = true;
+        } else {
+          resetBall();
+        }
+      }
+    }
+
+    function checkBrickCollision() {
+      for (const b of bricks) {
+        if (!b.alive) continue;
+
+        if (
+          ball.x + ball.r > b.x &&
+          ball.x - ball.r < b.x + brick.w &&
+          ball.y + ball.r > b.y &&
+          ball.y - ball.r < b.y + brick.h
+        ) {
+          b.alive = false;
+          ball.dy *= -1;
+          score += 10;
+          updateInfo();
+          break;
+        }
+      }
+
+      if (bricks.every(b => !b.alive)) {
+        running = false;
+        cleared = true;
+      }
+    }
+
+    function loop() {
+      if (running) {
+        movePaddle();
+        moveBall();
+        checkBrickCollision();
+      }
+
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    document.addEventListener("keydown", e => {
+      if (e.key === "ArrowLeft") keys.left = true;
+      if (e.key === "ArrowRight") keys.right = true;
+      if (e.key === " " && !running) resetGame();
+    });
+
+    document.addEventListener("keyup", e => {
+      if (e.key === "ArrowLeft") keys.left = false;
+      if (e.key === "ArrowRight") keys.right = false;
+    });
+
+    leftBtn.addEventListener("touchstart", e => {
+      e.preventDefault();
+      keys.left = true;
+    });
+    leftBtn.addEventListener("touchend", e => {
+      e.preventDefault();
+      keys.left = false;
+    });
+
+    rightBtn.addEventListener("touchstart", e => {
+      e.preventDefault();
+      keys.right = true;
+    });
+    rightBtn.addEventListener("touchend", e => {
+      e.preventDefault();
+      keys.right = false;
+    });
+
+    leftBtn.addEventListener("mousedown", () => keys.left = true);
+    leftBtn.addEventListener("mouseup", () => keys.left = false);
+    rightBtn.addEventListener("mousedown", () => keys.right = true);
+    rightBtn.addEventListener("mouseup", () => keys.right = false);
+
+    canvas.addEventListener("touchmove", e => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const touchX = e.touches[0].clientX - rect.left;
+      const scaleX = canvas.width / rect.width;
+      paddle.x = touchX * scaleX - paddle.w / 2;
+
+      if (paddle.x < 0) paddle.x = 0;
+      if (paddle.x + paddle.w > canvas.width) {
+        paddle.x = canvas.width - paddle.w;
+      }
+    }, { passive: false });
+
+    startBtn.addEventListener("click", resetGame);
+    canvas.addEventListener("click", () => {
+      if (!running) resetGame();
+    });
+
+    initBricks();
+    draw();
+    loop();
+  </script>
+</body>
+</html>
